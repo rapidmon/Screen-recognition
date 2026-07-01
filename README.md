@@ -1,40 +1,47 @@
 ## Description
-SAT0RU is a cursed technique visualizer based on the popular anime series, Jujutsu Kaisen 呪術廻戦. It combines the mediapipe library with three.js to recreate cursed techniques from Jujutsu Kaisen. Powered by Gemini 3.
+SAT0RU is a cursed technique visualizer inspired by Jujutsu Kaisen 呪術廻戦. It combines MediaPipe Hands with Three.js to render volume-based cursed techniques driven by real-time webcam hand tracking.
 
 ![Demo GIF](https://github.com/user-attachments/assets/8ad2b871-02c0-4b97-95f3-34682e745be0)
 
 ## Features
 
-This project utilizes particles to render volume-based cursed techniques:
+Particles morph into different volumetric techniques depending on the detected hand gesture. Single-hand gestures and two-hand shapes are recognized separately — while two hands are visible, single-hand gestures are ignored.
 
-* **Secret Technique: Hollow Purple**
-    * **Visuals:** A chaotic singularity combining attraction and repulsion.
-    * **Trigger:** "Pinch" gesture (Thumb + Index touching).
-* **Domain Expansion: Infinite Void**
-    * **Visuals:** A multi-layered celestial domain featuring a bright event horizon ring, a vertical stream of infinite information, and a deep cosmos background.
-    * **Trigger:** "Cross" gesture (Index + Middle fingers crossed).
-* **Cursed Technique Reversal: Red**
-    * **Visuals:** A blinding white-hot core generating a violent, jagged sphere of repulsive force.
-    * **Trigger:** Index finger pointing up.
-* **Domain Expansion: Malevolent Shrine**
-    * **Visuals:** A dark, ominous aura representing the King of Curses.
-    * **Trigger:** Flat hand / Prayer gesture.
+### One-hand gestures
+
+* **Secret Technique: Hollow Purple** — "Pinch" (thumb + index touching).
+* **Domain Expansion: Infinite Void** — index + middle fingers up, ring down.
+* **Reverse Cursed Technique: Red** — index finger pointing up.
+* **Domain Expansion: Malevolent Shrine** — flat hand (all four fingers up).
+
+### Two-hand shapes
+
+* **Cursed Technique Lapse: Blue** — form a **circle** (⭕) with both hands (thumbs and index fingers touching). Hold the pose: the inner sphere charges up and grows, then bursts at 75% of the ring, leaving a wide orbiting ring.
+* **Disaster Flames: Maximum Meteor** — hold both open hands together, pointing up (**prayer / 합장**), for a rising triangular pillar of fire.
+* **Cursed Technique: Prism Cube** — frame a **square** (□) with both hands in an "L" shape (thumb + index extended). Tilt your hands to roll the cube in real time.
 
 ## Getting Started
 
 ### Prerequisites
-You need a modern web browser (Chrome, Edge, Firefox) and a webcam.
+A modern web browser (Chrome, Edge, Firefox) and a webcam.
 
 ### Installation
 1.  **Clone the repo**
     ```bash
-    git clone [https://github.com/reinesana/SAT0RU.git](https://github.com/reinesana/SAT0RU.git)
-    cd SAT0RU
+    git clone https://github.com/rapidmon/Screen-recognition.git
+    cd Screen-recognition
     ```
 
 2.  **Run the project**
-    **VS Code:** Install the "Live Server" extension, right-click `index.html`, and select "Open with Live Server".
+    The webcam requires the page to be served over HTTP (opening `index.html` directly with `file://` will not work).
+    **VS Code:** install the "Live Server" extension, right-click `index.html`, and select "Open with Live Server". Any static server (`npx serve`, `python -m http.server`) also works.
 
-## Note 
+## Project Structure
 
-This project was built and powered by **Google Gemini 3**.
+| File | Purpose |
+|------|---------|
+| `index.html` | Markup, the Three.js `importmap`, and MediaPipe CDN scripts. |
+| `index.css` | Styles. |
+| `index.js`  | All logic — Three.js particle rendering, MediaPipe hand tracking, and gesture-to-technique mapping. |
+
+Dependencies (Three.js, MediaPipe Hands) are loaded from CDNs at runtime, so there is no build step.
