@@ -92,15 +92,6 @@ function getBlue(i) {
         return { x: rad*Math.cos(angle), y: rad*Math.sin(angle)*0.35, z: rad*Math.sin(angle), r: 0.4, g: 0.8, b: 1.0, s: 1.0 };
     }
 }
-// 세모 → Flame: 아래는 넓고 위로 좁아지는 불기둥(삼각 실루엣)
-function getFlame(i) {
-    const t = Math.random();                 // 0(아래) ~ 1(위)
-    const y = -20 + t * 45;
-    const spread = (1 - t) * 14 + 1;         // 아래 넓고 위 좁음
-    const angle = Math.random() * 6.28;
-    const rad = Math.random() * spread;
-    return { x: rad*Math.cos(angle), y: y, z: rad*Math.sin(angle), r: 1.0, g: 0.2 + t*0.7, b: 0.0, s: 1.0 + (1 - t) };
-}
 // 네모 → Cube: 정육면체 표면을 채우는 녹색 격자
 function getCube(i) {
     const s = 17;
@@ -115,6 +106,22 @@ function getCube(i) {
     else if (face === 4) { x = u; y = v; z =  s; }
     else { x = u; y = v; z = -s; }
     return { x, y, z, r: 0.2, g: 1.0, b: 0.5, s: 0.9 };
+}
+
+// 무지개 → Spectrum: 중심에서 바깥으로 퍼지는 무지개 스펙트럼 원반
+function rainbowColor(t) {
+    // t: 0(빨강) → 1(보라)
+    const r = Math.max(0, Math.min(1, Math.abs(t * 6 - 3) - 1));
+    const g = Math.max(0, Math.min(1, 2 - Math.abs(t * 6 - 2)));
+    const b = Math.max(0, Math.min(1, 2 - Math.abs(t * 6 - 4)));
+    return { r, g, b };
+}
+function getRainbow(i) {
+    const t = i / COUNT;                  // 0~1 → 반지름 & 색상(안쪽 빨강, 바깥 보라)
+    const radius = 5 + t * 48;
+    const angle = Math.random() * 6.28;
+    const c = rainbowColor(t);
+    return { x: radius*Math.cos(angle), y: radius*Math.sin(angle), z: (Math.random()-0.5)*4, r: c.r, g: c.g, b: c.b, s: 0.9 };
 }
 
 // === 원(Blue) 기술 — 충전 후 폭발 연출 ===
@@ -179,10 +186,113 @@ function updateBlue() {
     }
 }
 
+// === 무지개(Rainbow) 기술 — 화면 전체를 흐르는 파도 ===
+const rainbowBaseX = new Float32Array(COUNT);
+const rainbowBaseY = new Float32Array(COUNT);
+let rainbowTime = 0;
+
+function initRainbow() {
+    rainbowTime = 0;
+    for (let i = 0; i < COUNT; i++) {
+        rainbowBaseX[i] = (Math.random() - 0.5) * 170; // 화면 가로 전체로 분포
+        rainbowBaseY[i] = (Math.random() - 0.5) * 100; // 화면 세로 전체로 분포
+    }
+}
+
+// 매 프레임 호출: 가로로 진행하는 사인 파도 + 흐르는 무지개 색
+function updateRainbow() {
+    rainbowTime += 0.03;
+    for (let i = 0; i < COUNT; i++) {
+        const ix = i*3, iy = i*3+1, iz = i*3+2;
+        const bx = rainbowBaseX[i], by = rainbowBaseY[i];
+        const wave = bx * 0.06 + rainbowTime;
+        targetPositions[ix] = bx;
+        targetPositions[iy] = by + Math.sin(wave) * 10;   // 위아래로 출렁이는 파도
+        targetPositions[iz] = Math.cos(wave) * 6;
+        const c = rainbowColor(((bx + 85) / 170 + rainbowTime * 0.05) % 1); // 색도 함께 흐름
+        targetColors[ix] = c.r; targetColors[iy] = c.g; targetColors[iz] = c.b;
+        targetSizes[i] = 0.9;
+    }
+}
+
+// === 충돌(Clap) 연출 — 손 모양 둘이 좌우에서 들어와 부딪히고 번쩍 ===
+const CLAP_START = 78;   // 시작 시 중심에서 좌우로 떨어진 거리 (화면 밖)
+const CLAP_END = 10;     // 부딪히는 순간 두 손 중심 간격의 절반
+const clapLX = new Float32Array(COUNT);
+const clapLY = new Float32Array(COUNT);
+const clapSide = new Uint8Array(COUNT);   // 0=왼손, 1=오른손
+let clapProgress = 0;
+
+// 손 실루엣 한 점 (오른손, 손가락 위로) — u:0~1
+const HAND_SCALE = 1.7;   // 손 크기 배율
+function handPoint(u) {
+    let x, y;
+    if (u < 0.45) {                        // 손바닥 (타원)
+        const a = Math.random() * 6.28, r = Math.sqrt(Math.random());
+        x = Math.cos(a) * 6 * r; y = -2 + Math.sin(a) * 7 * r;
+    } else if (u < 0.88) {                 // 네 손가락
+        const fi = Math.min(3, Math.floor((u - 0.45) / 0.1075));
+        x = [-4.2, -1.4, 1.4, 4.2][fi] + (Math.random() - 0.5) * 1.6;
+        y = 5 + Math.random() * [7, 9, 9.5, 7.5][fi];
+    } else {                               // 엄지 (왼쪽 아래로)
+        const t = Math.random();
+        x = -6 - t * 4 + (Math.random() - 0.5) * 1.4;
+        y = -1 + t * 5 + (Math.random() - 0.5) * 1.4;
+    }
+    return { x: x * HAND_SCALE, y: y * HAND_SCALE };
+}
+
+// 충돌 진입 시: 두 손 실루엣을 만들어 화면 좌우 끝에 즉시 배치
+function initClap() {
+    clapProgress = 0;
+    const half = COUNT * 0.5;
+    for (let i = 0; i < COUNT; i++) {
+        const side = i < half ? 0 : 1;
+        const u = (side === 0 ? i : i - half) / half;
+        const hp = handPoint(u);
+        let lx = hp.x;
+        if (side === 0) lx = -lx;          // 왼손은 좌우 반전
+        clapLX[i] = lx; clapLY[i] = hp.y; clapSide[i] = side;
+
+        const cx = side === 0 ? -CLAP_START : CLAP_START;
+        const ci = i*3;
+        const x = cx + lx, y = hp.y;
+        positions[ci] = targetPositions[ci] = x;       // 즉시 등장 (lerp 없이)
+        positions[ci+1] = targetPositions[ci+1] = y;
+        positions[ci+2] = targetPositions[ci+2] = 0;
+        targetColors[ci] = 0.7; targetColors[ci+1] = 0.9; targetColors[ci+2] = 1.0;
+        targetSizes[i] = 1.0;
+    }
+}
+
+// 매 프레임: 두 손이 가운데로 다가오다 부딪히는 순간 번쩍 후 Neutral
+function updateClap() {
+    clapProgress += 0.018;
+    const e = 1 - Math.pow(1 - Math.min(clapProgress, 1), 3);   // ease-out
+    const dist = CLAP_START + (CLAP_END - CLAP_START) * e;      // 70 → 7
+    for (let i = 0; i < COUNT; i++) {
+        const ci = i*3;
+        const cx = clapSide[i] === 0 ? -dist : dist;
+        targetPositions[ci] = cx + clapLX[i];
+        targetPositions[ci+1] = clapLY[i];
+        targetPositions[ci+2] = 0;
+        targetColors[ci] = 0.7; targetColors[ci+1] = 0.9; targetColors[ci+2] = 1.0;
+        targetSizes[i] = 1.0;
+    }
+    if (clapProgress >= 1) {               // 충돌! 번쩍이며 Neutral 복귀
+        flashOpacity = 1;
+        shakeIntensity = 1.0;
+        updateState('neutral');
+    }
+}
+
 // Hand Tracking
 let currentTech = 'neutral';
 let shakeIntensity = 0;
 let cubeTargetRotZ = 0;   // 네모 상태에서 두 손 기울기로 제어할 큐브 회전각
+let clapLatched = false;  // 합장 자세 래치 (자세 풀 때까지 재발동 방지)
+let flashOpacity = 0;      // 화면 번쩍임 오버레이 불투명도
+const flashElement = document.getElementById('flash');
 const videoElement = document.querySelector('.input_video');
 const canvasElement = document.getElementById('output_canvas');
 const canvasCtx = canvasElement.getContext('2d');
@@ -196,6 +306,11 @@ const extended = (lm, tip, pip) =>
     Math.hypot(lm[tip].x - lm[0].x, lm[tip].y - lm[0].y) >
     Math.hypot(lm[pip].x - lm[0].x, lm[pip].y - lm[0].y);
 const dist2d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// 두 손 사이 거리 (손 크기로 정규화 — 카메라 거리에 무관)
+const handsWristGap = (h1, h2) => {
+    const span = (h) => dist2d(h[0], h[9]) || 0.001;
+    return dist2d(h1[0], h2[0]) / ((span(h1) + span(h2)) / 2);
+};
 
 // 한 손 제스처 판정 (기존 기술)
 function classifySingleHand(lm) {
@@ -208,17 +323,11 @@ function classifySingleHand(lm) {
     return 'neutral';
 }
 
-// 두 손 도형 판정 (신규 기술) — 원/합장/네모
+// 두 손 도형 판정 (신규 기술) — 무지개/원/네모
 function classifyTwoHands(h1, h2) {
-    // 손 크기(손목~중지 밑마디)로 거리를 정규화 — 카메라와의 거리에 무관하게 판정
-    const span = (h) => dist2d(h[0], h[9]) || 0.001;
-    const scale = (span(h1) + span(h2)) / 2;
-    const wristGap = dist2d(h1[0], h2[0]) / scale;
-
-    // 합장: 두 손이 손 크기 정도로 가깝고, 검지·중지가 위를 향해 펴짐
-    // (완전 밀착이 아니어도 인식되도록 조건을 넉넉히 둠)
-    const upFlat = (h) => extended(h,8,6) && extended(h,12,10) && h[12].y < h[0].y;
-    if (wristGap < 1.5 && upFlat(h1) && upFlat(h2)) return 'flame';
+    // 무지개: 양손 손바닥을 활짝 편 상태 (네 손가락 모두 펴짐, 떨어져 있음)
+    const openPalm = (h) => extended(h,8,6) && extended(h,12,10) && extended(h,16,14) && extended(h,20,18);
+    if (openPalm(h1) && openPalm(h2)) return 'rainbow';
 
     // 원: 엄지끼리·검지끼리 모두 맞닿아 닫힌 고리 (나머지 손가락은 굽힘)
     const thumbsClose = dist2d(h1[4], h2[4]) < 0.09;
@@ -244,17 +353,30 @@ hands.onResults((results) => {
         drawLandmarks(canvasCtx, lm, {color: '#fff', lineWidth: 1, radius: 2});
     });
 
-    // 손 두 개 → 두 손 도형만 인식, 손 하나 → 한 손 제스처만 인식
+    // 손 두 개 → 합장(충돌 연출) 우선, 아니면 두 손 도형 / 손 하나 → 한 손 제스처
     if (allHands.length === 2) {
-        detected = classifyTwoHands(allHands[0], allHands[1]);
-        if (detected === 'cube') {
-            // 왼손→오른손 손목을 잇는 선의 기울기 → 큐브 롤 회전
-            const [a, b] = allHands[0][0].x <= allHands[1][0].x
-                ? [allHands[0], allHands[1]] : [allHands[1], allHands[0]];
-            cubeTargetRotZ = -Math.atan2(b[0].y - a[0].y, b[0].x - a[0].x);
+        const h1 = allHands[0], h2 = allHands[1];
+        const openPalm = (h) => extended(h,8,6) && extended(h,12,10) && extended(h,16,14) && extended(h,20,18);
+        const gap = handsWristGap(h1, h2);
+
+        // 히스테리시스: 손이 충분히 벌어져야(>2.3) 래치 해제 → 애매한 위치에서 재시작 방지
+        if (gap > 2.3) clapLatched = false;
+
+        if (clapLatched) {
+            detected = currentTech;                       // 이미 발동함 → 상태 유지(재시작 방지)
+        } else if (openPalm(h1) && openPalm(h2) && gap < 1.6) {
+            clapLatched = true; detected = 'clap';         // 합장(가까이) → 충돌 연출 1회 발동
+        } else {
+            detected = classifyTwoHands(h1, h2);
+            if (detected === 'cube') {
+                // 왼손→오른손 손목을 잇는 선의 기울기 → 큐브 롤 회전
+                const [a, b] = h1[0].x <= h2[0].x ? [h1, h2] : [h2, h1];
+                cubeTargetRotZ = -Math.atan2(b[0].y - a[0].y, b[0].x - a[0].x);
+            }
         }
-    } else if (allHands.length === 1) {
-        detected = classifySingleHand(allHands[0]);
+    } else {
+        clapLatched = false;
+        if (allHands.length === 1) detected = classifySingleHand(allHands[0]);
     }
     updateState(detected);
 });
@@ -270,11 +392,14 @@ function updateState(tech) {
     else if(tech === 'void') { glowColor = '#00ffff'; nameEl.innerText = "Domain Expansion: Infinite Void"; bloomPass.strength = 2.0; }
     else if(tech === 'red') { glowColor = '#ff3333'; nameEl.innerText = "Reverse Cursed Technique: Red"; bloomPass.strength = 2.5; }
     else if(tech === 'blue') { glowColor = '#0066ff'; nameEl.innerText = "Cursed Technique Lapse: Blue"; bloomPass.strength = 3.0; }
-    else if(tech === 'flame') { glowColor = '#ff6600'; nameEl.innerText = "Disaster Flames: Maximum Meteor"; bloomPass.strength = 3.0; }
     else if(tech === 'cube') { glowColor = '#00ff88'; nameEl.innerText = "Cursed Technique: Prism Cube"; bloomPass.strength = 2.2; }
+    else if(tech === 'rainbow') { glowColor = '#ffffff'; nameEl.innerText = "Prismatic Spectrum"; bloomPass.strength = 2.0; }
+    else if(tech === 'clap') { glowColor = '#ffffff'; nameEl.innerText = "Cursed Clash"; bloomPass.strength = 2.5; }
     else { glowColor = '#00ffff'; nameEl.innerText = "Neutral State"; bloomPass.strength = 1.0; }
 
-    if (tech === 'blue') initBlue();   // 원 진입 시 충전 상태 초기화
+    if (tech === 'blue') initBlue();       // 원 진입 시 충전 상태 초기화
+    if (tech === 'rainbow') { initRainbow(); shakeIntensity = 0; } // 무지개는 잔잔하게
+    if (tech === 'clap') { initClap(); shakeIntensity = 0; }       // 충돌 연출 시작
 
     for(let i=0; i<COUNT; i++) {
         let p;
@@ -289,8 +414,9 @@ function updateState(tech) {
         else if(tech === 'purple') p = getPurple(i);
         else if(tech === 'shrine') p = getShrine(i);
         else if(tech === 'blue') p = getBlue(i);
-        else if(tech === 'flame') p = getFlame(i);
         else if(tech === 'cube') p = getCube(i);
+        else if(tech === 'rainbow') p = getRainbow(i);
+        else if(tech === 'clap') continue;   // 위치는 initClap/updateClap이 담당
 
         targetPositions[i*3] = p.x; targetPositions[i*3+1] = p.y; targetPositions[i*3+2] = p.z;
         targetColors[i*3] = p.r; targetColors[i*3+1] = p.g; targetColors[i*3+2] = p.b;
@@ -311,14 +437,20 @@ cameraUtils.start();
 function animate() {
     requestAnimationFrame(animate);
 
-    if (currentTech === 'blue') updateBlue();   // 원 충전/폭발 진행
+    if (currentTech === 'blue') updateBlue();          // 원 충전/폭발 진행
+    else if (currentTech === 'rainbow') updateRainbow(); // 무지개 파도
+    else if (currentTech === 'clap') updateClap();       // 손 충돌 연출
 
     if (shakeIntensity > 0) {
         renderer.domElement.style.transform = `translate(${(Math.random()-0.5)*shakeIntensity*40}px, ${(Math.random()-0.5)*shakeIntensity*40}px)`;
     } else {
         renderer.domElement.style.transform = 'translate(0,0)';
     }
-    if (shakeIntensity > 0.4) shakeIntensity += (0.4 - shakeIntensity) * 0.1;   // 폭발 진동 감쇠
+    if (shakeIntensity > 0.4) shakeIntensity += (0.4 - shakeIntensity) * 0.1;   // 폭발/번쩍임 진동 감쇠
+    if (flashOpacity > 0) {
+        flashOpacity = Math.max(0, flashOpacity - 0.025);   // 번쩍임이 서서히 사라짐
+        flashElement.style.opacity = flashOpacity;
+    }
 
     const pos = particles.geometry.attributes.position.array;
     const col = particles.geometry.attributes.color.array;
@@ -348,13 +480,18 @@ function animate() {
         particles.rotation.x += (0 - particles.rotation.x) * 0.1;
         particles.rotation.y += (0 - particles.rotation.y) * 0.1;
         particles.rotation.z += 0.01;
-    } else if (currentTech === 'flame') {
-        particles.rotation.set(0, 0, 0); // 불꽃은 세워둠
     } else if (currentTech === 'cube') {
         // 두 손 기울기를 따라 큐브가 함께 회전 (x·y는 정면으로 복귀)
         particles.rotation.x += (0 - particles.rotation.x) * 0.1;
         particles.rotation.y += (0 - particles.rotation.y) * 0.1;
         particles.rotation.z += (cubeTargetRotZ - particles.rotation.z) * 0.25;
+    } else if (currentTech === 'rainbow') {
+        // 파도가 화면에 정렬되도록 회전 없이 정면 고정
+        particles.rotation.x += (0 - particles.rotation.x) * 0.1;
+        particles.rotation.y += (0 - particles.rotation.y) * 0.1;
+        particles.rotation.z += (0 - particles.rotation.z) * 0.1;
+    } else if (currentTech === 'clap') {
+        particles.rotation.set(0, 0, 0);   // 손은 화면 정렬 유지
     } else {
         // Default Neutral rotation
         particles.rotation.y += 0.005;
